@@ -37,6 +37,12 @@ python3 fetch_trending.py
 python3 fetch_trending.py sample.html
 ```
 
+## 内置 Skills
+
+通用工程技能位于 `.agents/skills/`（`.github/skills` 是指向它的符号链接，技能本体只有一份）。
+开始任务时先查看可用技能的 `SKILL.md`，命中任务类型时按对应技能流程执行；
+来源、许可与筛选说明见 `.agents/skills/README.md`。技能内容为上游原文，除同步上游更新外不要改写。
+
 CI 使用 Python 3.12，工作流按 UTC 周日 16:00 运行（北京时间周一 00:00）。
 
 ## 模块职责
