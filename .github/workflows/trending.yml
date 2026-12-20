@@ -6,9 +6,15 @@ on:
     - cron: "0 16 * * 0"
   workflow_dispatch:   # 支持手动触发
 
+concurrency:
+  group: weekly-github-trending
+  cancel-in-progress: false
+
 jobs:
   fetch-and-report:
     runs-on: ubuntu-latest
+    env:
+      TZ: Asia/Shanghai
     permissions:
       contents: write
 

@@ -41,15 +41,102 @@ class ParseReposTests(unittest.TestCase):
         page = '<article class="Box-row"><h2><a href="/settings">Settings</a></h2></article>'
         self.assertEqual([], fetch_trending.parse_repos(page))
 
+    def test_ignores_sponsor_link_before_repository_link(self):
+        page = """
+        <article class="Box-row">
+          <a href="/sponsors/alice">Sponsor</a>
+          <h2><a href="/alice/cool-project">alice / cool-project</a></h2>
+          <p class="color-fg-muted">desc</p>
+          <span itemprop="programmingLanguage">Python</span>
+          <a href="/alice/cool-project/stargazers">1,234</a>
+          <a href="/alice/cool-project/forks">10</a>
+          <span class="float-sm-right d-inline-block">+500 stars this week</span>
+        </article>
+        """
+        repos = fetch_trending.parse_repos(page)
+
+        self.assertEqual(1, len(repos))
+        self.assertEqual("alice/cool-project", repos[0]["full_name"])
+        self.assertEqual("alice", repos[0]["owner"])
+        self.assertEqual("cool-project", repos[0]["name"])
+
+    def test_falls_back_to_non_reserved_link_outside_heading(self):
+        page = """
+        <article class="Box-row">
+          <a href="/orgs/example">Org</a>
+          <a href="/bob/another-project">bob / another-project</a>
+        </article>
+        """
+        repos = fetch_trending.parse_repos(page)
+
+        self.assertEqual(1, len(repos))
+        self.assertEqual("bob/another-project", repos[0]["full_name"])
+
 
 class GenerateReportTests(unittest.TestCase):
     def test_escapes_markdown_and_formats_stars(self):
         repos = fetch_trending.parse_repos(TRENDING_HTML)
-        report = fetch_trending.generate_report(repos, date(2026, 7, 27), date(2026, 8, 2))
+        report = fetch_trending.generate_report(
+            repos, date(2026, 7, 27), date(2026, 8, 2), generated_on=date(2026, 8, 2)
+        )
 
         self.assertIn("A useful \\| project", report)
         self.assertIn("| +1.2k |", report)
+        self.assertIn("自动生成于 2026-08-02", report)
         self.assertTrue(report.endswith("*\n"))
+
+    def test_formats_millions_and_handles_empty_descriptions(self):
+        repos = [
+            {
+                "full_name": "owner/repo",
+                "language": "Python",
+                "total_stars": "1234567",
+                "stars_week": "999950",
+                "description": "",
+            }
+        ]
+        report = fetch_trending.generate_report(
+            repos, date(2026, 7, 27), date(2026, 8, 2), generated_on=date(2026, 8, 2)
+        )
+
+        self.assertIn("| 1.2M | +1.0M | — |", report)
+        self.assertIn("— —\n", report)
+
+    def test_truncates_quick_link_description_with_ellipsis(self):
+        repos = [
+            {
+                "full_name": "owner/repo",
+                "language": "",
+                "total_stars": "100",
+                "stars_week": "10",
+                "description": "x" * 120,
+            }
+        ]
+        report = fetch_trending.generate_report(
+            repos, date(2026, 7, 27), date(2026, 8, 2), generated_on=date(2026, 8, 2)
+        )
+
+        self.assertIn(" — " + "x" * 80 + "...\n", report)
+
+
+class ReportWeekTests(unittest.TestCase):
+    def test_monday_run_reports_previous_completed_week(self):
+        self.assertEqual(
+            (date(2026, 12, 7), date(2026, 12, 13)),
+            fetch_trending.report_week(date(2026, 12, 14)),
+        )
+
+    def test_sunday_run_reports_current_ending_week(self):
+        self.assertEqual(
+            (date(2026, 12, 7), date(2026, 12, 13)),
+            fetch_trending.report_week(date(2026, 12, 13)),
+        )
+
+    def test_midweek_manual_run_reports_last_completed_week(self):
+        self.assertEqual(
+            (date(2026, 12, 7), date(2026, 12, 13)),
+            fetch_trending.report_week(date(2026, 12, 16)),
+        )
 
 
 class UpdateReadmeTests(unittest.TestCase):
